@@ -1,0 +1,21 @@
+[Unit]
+Description=WebAPIs Metrics
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=webapis
+Group=webapis
+WorkingDirectory=/opt/webapis/current/metrics-api
+EnvironmentFile=/etc/webapis/metrics.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/webapis/current/metrics-api/.venv/bin/python -m uvicorn metrics_api.main:app --host 127.0.0.1 --port 8002 --workers 1 --forwarded-allow-ips 127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

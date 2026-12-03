@@ -1,0 +1,14 @@
+# Preparación para EC2
+
+Las unidades están listas como plantillas para un host Linux con Python 3.12, Node.js compatible con Astro, systemd y Caddy. El despliegue es una etapa posterior autorizada. Se puede usar una instancia que ya exista y bases que ya estén disponibles.
+
+1. Preparar un usuario de servicio `webapis` y una carpeta de release bajo `/opt/webapis`. Usar versiones verificadas de los cuatro repositorios. `current` apunta al release elegido.
+2. Preparar un entorno virtual por API e instalar su `requirements.txt`. En `builder-api/site`, ejecutar `npm ci` antes de arrancar el Builder. El usuario de servicio necesita escribir en `site/.astro` y en la ubicación de caché de Astro. Los builds viven fuera del release, en `/var/lib/webapis-builder/builds`.
+3. Copiar las variables de los `.env.example` a archivos privados `/etc/webapis/cms.env`, `builder.env` y `metrics.env`. Mantener el mismo `SERVICE_TOKEN` aleatorio entre las tres APIs. En el CMS, `PANEL_ORIGIN` debe coincidir con el origen HTTPS de Vercel. Los servicios internos usan URLs en loopback. En el Builder, `PUBLIC_SITE_ORIGIN` apunta al dominio público del blog y `METRICS_PUBLIC_URL` al dominio HTTPS de captura. Metrics admite ese origen exacto en `PUBLIC_SITE_ORIGINS`.
+4. Preparar PostgreSQL y MongoDB con credenciales propias del entorno. Probar las conexiones de los servicios. Ejecutar `python -m cms_api migrate` con el entorno del CMS antes de arrancarlo.
+5. Verificar las unidades con `systemd-analyze verify`, instalar las tres unidades y configurar Caddy con los dos dominios reales. Restringir el acceso de red a HTTPS y a la administración autorizada. Caddy expone el CMS y el registro de visitas. Builder, GraphQL de Metrics y bases quedan en red privada con las credenciales de servicio correspondientes.
+6. Apuntar el rewrite de `admin-web/vercel.json` al CMS HTTPS. Usar dos proyectos de Vercel, uno para el panel y otro para el sitio público. Comprobar primero el recorrido con `PUBLICATION_MODE=disabled`.
+7. Habilitar publicación real solo tras autorizarla. Configurar `PUBLICATION_MODE=vercel`, `VERCEL_ACCESS_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_PROJECT_NAME` y, si corresponde, `VERCEL_TEAM_ID` en el CMS. Verificar conectividad, capacidad, alias del blog y permisos de la credencial.
+8. Probar `/health` de cada API desde el host y comprobar que la vista previa carga el HTML y los recursos. Registrar tiempos de generación, errores y el estado del despliegue. Conviene preparar respaldo de bases y política de expiración de artefactos antes del uso real.
+
+El Builder usa un proceso por instancia para coordinar un build a la vez. Para ejecutar varias instancias deberá usarse coordinación distribuida y almacenamiento compatible. Ante un timeout ambiguo de Vercel, revisar el historial del proyecto por el metadato `webapisBuildId` antes de reintentar. La llamada real a Vercel se valida en un entorno autorizado.

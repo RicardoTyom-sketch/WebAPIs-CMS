@@ -1,0 +1,23 @@
+[Unit]
+Description=WebAPIs Builder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=webapis
+Group=webapis
+WorkingDirectory=/opt/webapis/current/builder-api
+EnvironmentFile=/etc/webapis/builder.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ASTRO_TELEMETRY_DISABLED=1
+StateDirectory=webapis-builder
+ExecStart=/opt/webapis/current/builder-api/.venv/bin/python -m uvicorn builder_api.main:app --host 127.0.0.1 --port 8001 --workers 1
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

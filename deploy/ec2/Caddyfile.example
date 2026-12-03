@@ -1,0 +1,14 @@
+cms.example.invalid {
+    @api path /api/v1/*
+    reverse_proxy @api 127.0.0.1:8000
+    respond 404
+}
+
+metrics.example.invalid {
+    @visits {
+        path /api/v1/visits
+        method OPTIONS POST
+    }
+    reverse_proxy @visits 127.0.0.1:8002
+    respond 404
+}
