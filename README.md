@@ -35,4 +35,4 @@ python -m uvicorn cms_api.main:app --host 127.0.0.1 --port 8000
 
 ## Despliegue y comunicación
 
-El panel se comunica con el CMS mediante un proxy del mismo origen para conservar la sesión y la protección CSRF. El CMS solicita la generación a Builder y consulta Metrics mediante GraphQL. En EC2, sirve el CMS por HTTPS, conserva PostgreSQL en red privada y guarda las credenciales en el servidor. [Plantillas de EC2](deploy/ec2/)
+El [panel de producción](https://webapis-frontend.vercel.app/) se comunica con el CMS mediante un proxy del mismo origen para conservar la sesión y la protección CSRF. En EC2, el CMS escucha en el puerto 8000 de loopback, PostgreSQL permanece local y Nginx atiende HTTPS. Las credenciales se guardan en el servidor. El CMS accede a Builder en `http://172.31.39.191:8001` y consulta el GraphQL de Metrics en `http://172.31.31.178:8002`. [Swagger de producción](https://18.213.101.137/docs) · [Plantillas de EC2](deploy/ec2/)
