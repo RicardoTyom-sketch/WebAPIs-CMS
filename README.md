@@ -1,17 +1,38 @@
-# CMS API
+# WebAPIs CMS
 
-API FastAPI que persiste el blog, la landing, las portadas y las sesiones en PostgreSQL. Es el punto de entrada del panel. Coordina Builder, Metrics y la acción de publicación solicitada por el administrador.
+API de administración de blogs, perfiles, secciones, publicaciones e imágenes. Gestiona las sesiones del panel, solicita a Builder las vistas previas y coordina la publicación y la consulta de métricas.
 
-La migración de blogs independientes asigna la landing anterior al primer blog existente. Cada blog administra su propia landing en `/api/v1/blogs/{blog_id}/landing` y su retrato en `/api/v1/blogs/{blog_id}/portrait`. La ruta histórica `/api/v1/landing` sigue disponible para el primer blog.
+## Instalación local
 
-## Desarrollo
+Requisitos: Python 3.12, PostgreSQL y una base con un usuario con permisos para aplicar las migraciones. Desde la raíz del repositorio, en Bash:
 
-Crea un entorno virtual Python 3.12 e instala `requirements.txt`. Configura las variables de `.env.example` en tu entorno y una base PostgreSQL accesible. Genera el hash inicial con `python -m cms_api hash-password`, aplica `python -m cms_api migrate` y arranca `python -m uvicorn cms_api.main:app --host 127.0.0.1 --port 8000`.
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+python -m cms_api hash-password
+```
 
-La cookie usa HttpOnly, SameSite Lax, caducidad y Secure en el origen HTTPS. El navegador debe enviar `X-CSRF-Token` en escrituras. El token de servicio compartido se mantiene fuera del frontend y del sitio estático.
+Configura `.env` con el hash generado, entre comillas simples para conservar sus signos de dólar. Luego ejecuta:
 
-- Swagger local en [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
-- [OpenAPI para importar](docs/openapi.json).
-- El [contrato API-First](docs/API-FIRST.md) cubre los tres servicios.
-- [Configuración EC2](deploy/ec2/README.md).
-- `PUBLICATION_MODE=disabled` es el valor predeterminado. `local` habilita una demostración por build en loopback. `vercel` requiere HTTPS y credenciales del proyecto público.
+```bash
+set -a
+source ./.env
+set +a
+python -m cms_api migrate
+python -m uvicorn cms_api.main:app --host 127.0.0.1 --port 8000
+```
+
+[Swagger local](http://127.0.0.1:8000/docs) · [OpenAPI](docs/openapi.json) · [API-First](docs/API-FIRST.md)
+
+## Variables de entorno
+
+- `DATABASE_URL`, `ADMIN_USERNAME` y `ADMIN_PASSWORD_HASH` configuran PostgreSQL y el acceso al panel.
+- `PANEL_ORIGIN` debe coincidir con el origen del panel. En local es `http://127.0.0.1:5173`.
+- `BUILDER_API_URL` y `METRICS_API_URL` apuntan a los servicios vecinos. Comparte `SERVICE_TOKEN` entre las tres APIs.
+- `PUBLICATION_MODE` admite `disabled`, `local` y `vercel`. Para publicación local configura `PUBLICATION_DIR` y `LOCAL_PUBLIC_ORIGIN`. Para Vercel configura `VERCEL_ACCESS_TOKEN` y el destino mediante `VERCEL_PROJECT_ID` y `VERCEL_PROJECT_NAME` o `VERCEL_PROJECTS_BY_BLOG`. Usa `VERCEL_TEAM_ID` si aplica.
+
+## Despliegue y comunicación
+
+El panel se comunica con el CMS mediante un proxy del mismo origen para conservar la sesión y la protección CSRF. El CMS solicita la generación a Builder y consulta Metrics mediante GraphQL. En EC2, sirve el CMS por HTTPS, conserva PostgreSQL en red privada y guarda las credenciales en el servidor. [Plantillas de EC2](deploy/ec2/)
