@@ -7,10 +7,17 @@ from psycopg.types.json import Jsonb
 from starlette.concurrency import run_in_threadpool
 
 from .auth import require_session, require_write
-from .models import Blog, BlogInput, Cover, Landing, LandingInput, Post, PostCreated, PostInput, PostList, PostSummary, Status, StatusChange
+from .models import Blog, BlogInput, Cover, Landing, LandingInput, LegacyLandingInput, Post, PostCreated, PostInput, PostList, PostSummary, Status, StatusChange
 
 router = APIRouter()
 MAX_COVER_BYTES = 4 * 1024 * 1024
+BLOGS_WITH_PORTRAIT = """
+    SELECT b.*, bp.alt AS portrait_alt FROM blogs b LEFT JOIN blog_portraits bp USING (blog_id)
+"""
+IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
+IMAGE_REQUEST = {"requestBody": {"required": True, "content": {
+    mime: {"schema": {"type": "string", "format": "binary"}} for mime in IMAGE_TYPES
+}}}
 
 
 def expect(row, message: str):
@@ -20,17 +27,24 @@ def expect(row, message: str):
 
 
 def blog(conn, blog_id):
-    return expect(conn.execute("SELECT * FROM blogs WHERE blog_id = %s", (blog_id,)).fetchone(), "El blog no existe.")
+    return expect(conn.execute(BLOGS_WITH_PORTRAIT + " WHERE blog_id = %s", (blog_id,)).fetchone(), "El blog no existe.")
+
+
+def first_blog_id(conn):
+    return conn.execute("SELECT min(blog_id) AS id FROM blogs").fetchone()["id"]
 
 
 @router.post("/blogs", response_model=Blog, status_code=201, dependencies=[Depends(require_write)], tags=["Blog"])
 def create_blog(data: BlogInput, request: Request):
     try:
         with request.app.state.db.connect() as conn:
-            return conn.execute(
+            conn.execute("SELECT pg_advisory_xact_lock(826035)")
+            created = conn.execute(
                 "INSERT INTO blogs (name, description) VALUES (%s, %s) RETURNING *",
                 (data.name, data.description),
             ).fetchone()
+            conn.execute("UPDATE landing SET blog_id = %s WHERE blog_id IS NULL", (created["blog_id"],))
+            return created
     except UniqueViolation as exc:
         raise HTTPException(409, "Ya existe un blog con ese nombre.") from exc
 
@@ -38,7 +52,7 @@ def create_blog(data: BlogInput, request: Request):
 @router.get("/blogs", response_model=list[Blog], dependencies=[Depends(require_session)], tags=["Blog"])
 def list_blogs(request: Request):
     with request.app.state.db.connect() as conn:
-        return conn.execute("SELECT * FROM blogs ORDER BY blog_id").fetchall()
+        return conn.execute(BLOGS_WITH_PORTRAIT + " ORDER BY blog_id").fetchall()
 
 
 @router.get("/blogs/{blog_id}", response_model=Blog, dependencies=[Depends(require_session)], tags=["Blog"])
@@ -51,10 +65,11 @@ def get_blog(blog_id: int, request: Request):
 def update_blog(blog_id: int, data: BlogInput, request: Request):
     try:
         with request.app.state.db.connect() as conn:
-            return expect(conn.execute(
-                "UPDATE blogs SET name = %s, description = %s WHERE blog_id = %s RETURNING *",
+            expect(conn.execute(
+                "UPDATE blogs SET name = %s, description = %s WHERE blog_id = %s RETURNING blog_id",
                 (data.name, data.description, blog_id),
             ).fetchone(), "El blog no existe.")
+            return blog(conn, blog_id)
     except UniqueViolation as exc:
         raise HTTPException(409, "Ya existe un blog con ese nombre.") from exc
 
@@ -150,26 +165,52 @@ def delete_post(post_id: int, request: Request):
                "La entrada no existe.")
 
 
-@router.get("/landing", response_model=Landing, dependencies=[Depends(require_session)], tags=["Landing"])
+def read_landing(conn, blog_id: int | None):
+    return expect(conn.execute(
+        """SELECT headline, summary, sections, updated_at FROM landing
+           WHERE blog_id IS NOT DISTINCT FROM %s""", (blog_id,),
+    ).fetchone(), "Todavía no hay una landing para este blog.")
+
+
+def write_landing(conn, blog_id: int | None, data: LandingInput):
+    sections = [section.model_dump() for section in sorted(data.sections, key=lambda section: section.order)]
+    conflict = "(blog_id)" if blog_id is not None else "((true)) WHERE blog_id IS NULL"
+    return conn.execute(
+        f"""INSERT INTO landing (blog_id, headline, summary, sections) VALUES (%s, %s, %s, %s)
+            ON CONFLICT {conflict} DO UPDATE SET headline = EXCLUDED.headline,
+            summary = EXCLUDED.summary, sections = EXCLUDED.sections,
+            updated_at = CASE WHEN (landing.headline, landing.summary, landing.sections) IS DISTINCT FROM
+            (EXCLUDED.headline, EXCLUDED.summary, EXCLUDED.sections) THEN now() ELSE landing.updated_at END
+            RETURNING headline, summary, sections, updated_at""",
+        (blog_id, data.headline, data.summary, Jsonb(sections)),
+    ).fetchone()
+
+
+@router.get("/blogs/{blog_id}/landing", response_model=Landing, dependencies=[Depends(require_session)], tags=["Landing"])
+def get_blog_landing(blog_id: int, request: Request):
+    with request.app.state.db.connect() as conn:
+        blog(conn, blog_id)
+        return read_landing(conn, blog_id)
+
+
+@router.put("/blogs/{blog_id}/landing", response_model=Landing, dependencies=[Depends(require_write)], tags=["Landing"])
+def save_blog_landing(blog_id: int, data: LandingInput, request: Request):
+    with request.app.state.db.connect() as conn:
+        blog(conn, blog_id)
+        return write_landing(conn, blog_id, data)
+
+
+@router.get("/landing", response_model=Landing, dependencies=[Depends(require_session)], tags=["Landing"], deprecated=True)
 def get_landing(request: Request):
     with request.app.state.db.connect() as conn:
-        return expect(conn.execute("SELECT headline, summary, sections, updated_at FROM landing").fetchone(),
-                      "Todavía no hay una landing.")
+        return read_landing(conn, first_blog_id(conn))
 
 
-@router.put("/landing", response_model=Landing, dependencies=[Depends(require_write)], tags=["Landing"])
-def save_landing(data: LandingInput, request: Request):
-    sections = [section.model_dump() for section in sorted(data.sections, key=lambda section: section.order)]
+@router.put("/landing", response_model=Landing, dependencies=[Depends(require_write)], tags=["Landing"], deprecated=True)
+def save_landing(data: LegacyLandingInput, request: Request):
     with request.app.state.db.connect() as conn:
-        return conn.execute(
-            """INSERT INTO landing (headline, summary, sections) VALUES (%s, %s, %s)
-               ON CONFLICT (singleton) DO UPDATE SET headline = EXCLUDED.headline,
-               summary = EXCLUDED.summary, sections = EXCLUDED.sections,
-               updated_at = CASE WHEN (landing.headline, landing.summary, landing.sections) IS DISTINCT FROM
-               (EXCLUDED.headline, EXCLUDED.summary, EXCLUDED.sections) THEN now() ELSE landing.updated_at END
-               RETURNING headline, summary, sections, updated_at""",
-            (data.headline, data.summary, Jsonb(sections)),
-        ).fetchone()
+        conn.execute("SELECT pg_advisory_xact_lock(826035)")
+        return write_landing(conn, first_blog_id(conn), data)
 
 
 def encode_image(raw: bytes) -> bytes:
@@ -177,7 +218,8 @@ def encode_image(raw: bytes) -> bytes:
         with Image.open(io.BytesIO(raw)) as image:
             if image.format not in {"JPEG", "PNG", "WEBP"} or image.width * image.height > 16_000_000:
                 raise ValueError("Formato o dimensiones inválidos.")
-            normalized = ImageOps.exif_transpose(image).convert("RGBA" if "A" in image.getbands() else "RGB")
+            transparent = "A" in image.getbands() or "transparency" in image.info
+            normalized = ImageOps.exif_transpose(image).convert("RGBA" if transparent else "RGB")
             normalized.thumbnail((1800, 1800))
             output = io.BytesIO()
             normalized.save(output, format="WEBP", quality=84, method=4)
@@ -201,23 +243,61 @@ def store_cover(db, post_id: int, alt: str, raw: bytes):
 
 @router.put(
     "/posts/{post_id}/cover", response_model=Cover, dependencies=[Depends(require_write)], tags=["Imágenes"],
-    openapi_extra={"requestBody": {"required": True, "content": {
-        mime: {"schema": {"type": "string", "format": "binary"}}
-        for mime in ("image/jpeg", "image/png", "image/webp")
-    }}},
+    openapi_extra=IMAGE_REQUEST,
 )
 async def put_cover(post_id: int, request: Request, alt: str = Query(min_length=1, max_length=180)):
+    raw, alt = await read_image(request, alt)
+    return await run_in_threadpool(store_cover, request.app.state.db, post_id, alt, raw)
+
+
+async def read_image(request: Request, alt: str) -> tuple[bytes, str]:
     alt = alt.strip()
     if not alt:
-        raise HTTPException(422, "Agrega una descripción de la portada.")
-    if request.headers.get("content-type") not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(422, "Agrega un texto alternativo para la imagen.")
+    if request.headers.get("content-type") not in IMAGE_TYPES:
         raise HTTPException(415, "Selecciona un archivo JPEG, PNG o WebP.")
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > MAX_COVER_BYTES:
             raise HTTPException(413, "La imagen supera el límite de 4 MB.")
         raw.extend(chunk)
-    return await run_in_threadpool(store_cover, request.app.state.db, post_id, alt, bytes(raw))
+    return bytes(raw), alt
+
+
+def store_portrait(db, blog_id: int, alt: str, raw: bytes):
+    image = encode_image(raw)
+    with db.connect() as conn:
+        blog(conn, blog_id)
+        conn.execute(
+            """INSERT INTO blog_portraits (blog_id, image_data, alt) VALUES (%s, %s, %s)
+               ON CONFLICT (blog_id) DO UPDATE SET image_data = EXCLUDED.image_data, alt = EXCLUDED.alt""",
+            (blog_id, image, alt),
+        )
+    return Cover(alt=alt)
+
+
+@router.put("/blogs/{blog_id}/portrait", response_model=Cover, dependencies=[Depends(require_write)],
+            tags=["Imágenes"], openapi_extra=IMAGE_REQUEST)
+async def put_portrait(blog_id: int, request: Request, alt: str = Query(min_length=1, max_length=180)):
+    raw, alt = await read_image(request, alt)
+    return await run_in_threadpool(store_portrait, request.app.state.db, blog_id, alt, raw)
+
+
+@router.get("/blogs/{blog_id}/portrait", dependencies=[Depends(require_session)], tags=["Imágenes"],
+            response_class=Response, responses={200: {"content": {"image/webp": {}}}})
+def get_portrait(blog_id: int, request: Request):
+    with request.app.state.db.connect() as conn:
+        row = expect(conn.execute(
+            "SELECT image_data FROM blog_portraits WHERE blog_id = %s", (blog_id,)
+        ).fetchone(), "Este blog no tiene fotografía de perfil.")
+    return Response(bytes(row["image_data"]), media_type="image/webp")
+
+
+@router.delete("/blogs/{blog_id}/portrait", status_code=204, dependencies=[Depends(require_write)], tags=["Imágenes"])
+def delete_portrait(blog_id: int, request: Request):
+    with request.app.state.db.connect() as conn:
+        blog(conn, blog_id)
+        conn.execute("DELETE FROM blog_portraits WHERE blog_id = %s", (blog_id,))
 
 
 @router.get("/posts/{post_id}/cover", dependencies=[Depends(require_session)], tags=["Imágenes"],

@@ -20,6 +20,7 @@ class BlogInput(Input):
 class Blog(BlogInput):
     blog_id: int
     created_at: datetime
+    portrait_alt: str | None = None
 
 
 class PostInput(Input):
@@ -78,7 +79,7 @@ class Section(Input):
 class LandingInput(Input):
     headline: str = Field(min_length=5, max_length=120)
     summary: str | None = Field(default=None, max_length=300)
-    sections: list[Section] = Field(min_length=1, max_length=30)
+    sections: list[Section] = Field(max_length=30)
 
     @model_validator(mode="after")
     def unique_orders(self):
@@ -89,6 +90,10 @@ class LandingInput(Input):
 
 class Landing(LandingInput):
     updated_at: datetime
+
+
+class LegacyLandingInput(LandingInput):
+    sections: list[Section] = Field(min_length=1, max_length=30)
 
 
 class Build(BaseModel):

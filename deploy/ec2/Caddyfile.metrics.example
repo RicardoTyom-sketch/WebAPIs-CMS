@@ -1,0 +1,23 @@
+metrics.example.invalid {
+    @visits {
+        path /api/v1/visits
+        method OPTIONS POST
+    }
+    handle @visits {
+        reverse_proxy 127.0.0.1:8002
+    }
+    handle {
+        respond 404
+    }
+}
+
+http://10.0.2.20:8082 {
+    bind 10.0.2.20
+    @internal path /health /graphql
+    handle @internal {
+        reverse_proxy 127.0.0.1:8002
+    }
+    handle {
+        respond 404
+    }
+}

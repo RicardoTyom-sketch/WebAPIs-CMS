@@ -1,0 +1,10 @@
+http://10.0.2.10:8081 {
+    bind 10.0.2.10
+    @internal path /health /api/v1/builds /api/v1/builds/*
+    handle @internal {
+        reverse_proxy 127.0.0.1:8001
+    }
+    handle {
+        respond 404
+    }
+}

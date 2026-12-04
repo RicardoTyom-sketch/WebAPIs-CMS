@@ -822,6 +822,135 @@
         }
       }
     },
+    "/api/v1/blogs/{blog_id}/landing": {
+      "get": {
+        "tags": [
+          "Landing"
+        ],
+        "summary": "Get Blog Landing",
+        "operationId": "get_blog_landing_api_v1_blogs__blog_id__landing_get",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "blog_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Blog Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Landing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión ausente o vencida"
+          },
+          "403": {
+            "description": "Origen o CSRF inválido"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Landing"
+        ],
+        "summary": "Save Blog Landing",
+        "operationId": "save_blog_landing_api_v1_blogs__blog_id__landing_put",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "blog_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Blog Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LandingInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Landing"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión ausente o vencida"
+          },
+          "403": {
+            "description": "Origen o CSRF inválido"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/landing": {
       "get": {
         "tags": [
@@ -853,6 +982,7 @@
             "description": "Conflicto con el estado actual"
           }
         },
+        "deprecated": true,
         "security": [
           {
             "APIKeyCookie": []
@@ -869,7 +999,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LandingInput"
+                "$ref": "#/components/schemas/LegacyLandingInput"
               }
             }
           },
@@ -909,6 +1039,7 @@
             }
           }
         },
+        "deprecated": true,
         "security": [
           {
             "APIKeyCookie": []
@@ -1092,6 +1223,208 @@
             "schema": {
               "type": "integer",
               "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sesión ausente o vencida"
+          },
+          "403": {
+            "description": "Origen o CSRF inválido"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blogs/{blog_id}/portrait": {
+      "put": {
+        "tags": [
+          "Imágenes"
+        ],
+        "summary": "Put Portrait",
+        "operationId": "put_portrait_api_v1_blogs__blog_id__portrait_put",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "blog_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Blog Id"
+            }
+          },
+          {
+            "name": "alt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 180,
+              "title": "Alt"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cover"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión ausente o vencida"
+          },
+          "403": {
+            "description": "Origen o CSRF inválido"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Imágenes"
+        ],
+        "summary": "Get Portrait",
+        "operationId": "get_portrait_api_v1_blogs__blog_id__portrait_get",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "blog_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Blog Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/webp": {}
+            }
+          },
+          "401": {
+            "description": "Sesión ausente o vencida"
+          },
+          "403": {
+            "description": "Origen o CSRF inválido"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Imágenes"
+        ],
+        "summary": "Delete Portrait",
+        "operationId": "delete_portrait_api_v1_blogs__blog_id__portrait_delete",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "blog_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Blog Id"
             }
           }
         ],
@@ -1416,6 +1749,71 @@
         }
       }
     },
+    "/api/v1/blogs/{blog_id}/publication": {
+      "get": {
+        "tags": [
+          "Generación y publicación"
+        ],
+        "summary": "Current Publication",
+        "operationId": "current_publication_api_v1_blogs__blog_id__publication_get",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "blog_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Blog Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publication"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión ausente o vencida"
+          },
+          "403": {
+            "description": "Origen o CSRF inválido"
+          },
+          "404": {
+            "description": "Recurso inexistente"
+          },
+          "409": {
+            "description": "Conflicto con el estado actual"
+          },
+          "502": {
+            "description": "Falló un servicio vecino"
+          },
+          "504": {
+            "description": "El servicio vecino excedió el tiempo de espera"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/blogs/{blog_id}/metrics": {
       "get": {
         "tags": [
@@ -1546,6 +1944,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "portrait_alt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait Alt"
           }
         },
         "additionalProperties": false,
@@ -1684,7 +2093,6 @@
             },
             "type": "array",
             "maxItems": 30,
-            "minItems": 1,
             "title": "Sections"
           },
           "updated_at": {
@@ -1728,7 +2136,6 @@
             },
             "type": "array",
             "maxItems": 30,
-            "minItems": 1,
             "title": "Sections"
           }
         },
@@ -1739,6 +2146,44 @@
           "sections"
         ],
         "title": "LandingInput"
+      },
+      "LegacyLandingInput": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 5,
+            "title": "Headline"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/Section"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Sections"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "headline",
+          "sections"
+        ],
+        "title": "LegacyLandingInput"
       },
       "Metrics": {
         "properties": {

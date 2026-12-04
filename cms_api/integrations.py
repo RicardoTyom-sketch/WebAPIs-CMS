@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+from dataclasses import replace
 from datetime import date
 from urllib.parse import quote
 
@@ -8,7 +9,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from .auth import require_session, require_write
-from .editorial import blog, expect
+from .editorial import blog, expect, first_blog_id
 from .models import Build, BuildID, Metrics, Publication
 from .publisher import MAX_ARCHIVE, archive_files, create_vercel_deployment, get_vercel_deployment, publish_locally
 
@@ -32,7 +33,10 @@ query Metricas($blogId: Int!, $desde: Date, $hasta: Date) {
 
 def snapshot(conn, blog_id: int) -> dict:
     stored_blog = blog(conn, blog_id)
-    landing = conn.execute("SELECT headline, summary, sections FROM landing").fetchone()
+    landing = conn.execute("SELECT headline, summary, sections FROM landing WHERE blog_id = %s",
+                           (blog_id,)).fetchone()
+    portrait = conn.execute("SELECT image_data, alt FROM blog_portraits WHERE blog_id = %s",
+                             (blog_id,)).fetchone()
     posts = []
     for row in conn.execute(
         """SELECT post_id, title, slug, content, c.image_data, c.alt
@@ -46,6 +50,9 @@ def snapshot(conn, blog_id: int) -> dict:
     return {
         "blog_id": blog_id,
         "blog_name": stored_blog["name"],
+        "blog_description": stored_blog["description"],
+        "portrait": {"data": base64.b64encode(portrait["image_data"]).decode(),
+                     "alt": portrait["alt"]} if portrait else None,
         "landing": landing,
         "posts": posts,
     }
@@ -146,6 +153,16 @@ def save_publication(conn, build_id: str, result: dict):
     ).fetchone()
 
 
+def vercel_settings_for_blog(settings, conn, blog_id: int):
+    target = settings.vercel_projects_by_blog.get(blog_id)
+    if target:
+        return replace(settings, vercel_project=target[0], vercel_project_name=target[1])
+    legacy_project_in_use = any(item[0] == settings.vercel_project for item in settings.vercel_projects_by_blog.values())
+    if blog_id == first_blog_id(conn) and settings.vercel_project and not legacy_project_in_use:
+        return settings
+    raise HTTPException(503, "Este blog necesita su propio proyecto de Vercel antes de publicarse.")
+
+
 @router.post("/blogs/{blog_id}/builds/{build_id}/publish", response_model=Publication,
              dependencies=[Depends(require_write)], responses={202: {"description": "Despliegue en curso"}})
 def publish(blog_id: int, build_id: BuildID, request: Request, response: Response):
@@ -162,6 +179,8 @@ def publish(blog_id: int, build_id: BuildID, request: Request, response: Respons
         current_digest = hashlib.sha256(encoded_snapshot(snapshot(conn, blog_id))).hexdigest()
         if row["snapshot_digest"] != current_digest:
             raise HTTPException(409, "El contenido cambió. Genera y revisa una vista previa nueva.")
+        if settings.publisher == "vercel":
+            settings = vercel_settings_for_blog(settings, conn, blog_id)
         artifact = neighbor(
             settings, "builder", "GET", f"/api/v1/builds/{build_id}/archive", timeout=10, missing=True,
         ).content
@@ -191,6 +210,16 @@ def publication_status(blog_id: int, build_id: BuildID, request: Request):
             if result["status"] != "PENDING":
                 row = save_publication(conn, build_id, result)
         return publication_view(row)
+
+
+@router.get("/blogs/{blog_id}/publication", response_model=Publication, dependencies=[Depends(require_session)])
+def current_publication(blog_id: int, request: Request):
+    with request.app.state.db.connect() as conn:
+        blog(conn, blog_id)
+        return publication_view(expect(conn.execute(
+            """SELECT * FROM builds WHERE blog_id = %s AND publication_status = 'READY'
+               ORDER BY published_at DESC, build_id DESC LIMIT 1""", (blog_id,),
+        ).fetchone(), "Este blog todavía no tiene un sitio publicado."))
 
 
 @metrics_router.get("/blogs/{blog_id}/metrics", response_model=Metrics, dependencies=[Depends(require_session)])

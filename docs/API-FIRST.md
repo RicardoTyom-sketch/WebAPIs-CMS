@@ -18,8 +18,9 @@ El flujo del profesor separa generación, revisión y «Subir». El CMS retransm
 |---|---|---|
 | Blog | `blog_id`, numérico | CMS |
 | Entrada | `post_id`, numérico | CMS |
-| Landing | Recurso único `/landing` | CMS |
+| Landing | Una por `blog_id` en `/blogs/{blog_id}/landing` | CMS |
 | Sección | `order`, posición dentro de la landing | CMS |
+| Fotografía de perfil | `blog_id`, binario WebP y texto alternativo | CMS |
 | Portada | `post_id`, una imagen opcional | CMS |
 | Build | `build_id`, versión inmutable del sitio | Builder |
 | Publicación | Par `blog_id`, `build_id` | CMS |
@@ -31,7 +32,8 @@ El flujo del profesor separa generación, revisión y «Subir». El CMS retransm
 ## 3. Modelo e invariantes
 
 - Un blog tiene muchas entradas. `blog_id` de la entrada es inmutable y `slug` es único dentro del blog. Crear produce `BORRADOR`. Las transiciones explícitas llevan a `LISTO` o devuelven a `BORRADOR`. Editar conserva el estado.
-- La landing es única e independiente de los blogs. Tiene por lo menos una sección y cada orden es único. El CMS guarda las secciones en orden.
+- La landing es independiente por blog. Requiere titular y admite de 0 a 30 secciones con órdenes únicos. El CMS guarda las secciones en orden. El acceso histórico `/landing` conserva su contrato y resuelve la landing del primer blog.
+- Una foto de perfil pertenece a un solo blog y se redimensiona y codifica como WebP. La instantánea incluye solo la foto, secciones, entradas listas e imágenes de ese blog. Cambiar su nombre, descripción, foto o contenido público invalida una vista previa anterior pendiente de subir.
 - El build recibe una instantánea completa. Contiene solo entradas `LISTO` y cada portada vigente. Un build tiene un directorio inmutable identificado por `build_id`. El Builder conserva cinco por defecto y serializa la generación por proceso. El CMS guarda el hash de la instantánea para bloquear la subida de contenido obsoleto.
 - La publicación local copia el mismo ZIP que se revisó y confirma `READY`. En Vercel la solicitud se registra como `PENDING` hasta confirmar `READY` o `ERROR`. Repetir la solicitud de una versión pendiente o publicada reutiliza su registro.
 - Las visitas se añaden y conservan la hora asignada por el servidor. El conteo agrupa por identificadores de visitante. Los únicos son como máximo iguales a las visitas. En un periodo vacío ambos valores son cero.
@@ -50,7 +52,8 @@ El flujo del profesor separa generación, revisión y «Subir». El CMS retransm
 | `content` | Markdown, hasta 200 000 caracteres en entradas y 20 000 por sección `!` | `## Aprendizaje` |
 | `status` | `BORRADOR` o `LISTO` `!#` | `LISTO` |
 | `headline`, `summary` | Titular de 5 a 120 caracteres `!`, resumen hasta 300 `?` | `Blog profesional` |
-| `sections` | Lista de 1 a 30 objetos de título, contenido y `order` entero positivo `!` | `order: 1` |
+| `sections` | Lista de hasta 30 objetos de título, contenido y `order` entero positivo `!` | `order: 1` |
+| `portrait`, `portrait_alt` | Imagen de perfil opcional en WebP base64 en la instantánea. Texto alternativo en la respuesta administrativa. | `Fotografía del autor` |
 | `cover` | Portada opcional, JPEG/PNG/WebP hasta 4 MB antes de normalizar. Snapshot interno como WebP base64 y `alt`. | `alt: Diagrama de mi proyecto` |
 | `build_id`, `built_at` | `build-` más ocho hexadecimales `!#@`, instante UTC `!#@` | `build-3f9a12cd` |
 | `preview_url` | Ruta de vista previa en el CMS `!#` | `/api/v1/builds/build-3f9a12cd/preview/` |
@@ -76,8 +79,8 @@ Prefijo REST `/api/v1`. Las escrituras administrativas requieren sesión y `X-CS
 | CMS | POST `/posts/{post_id}/mark-ready` | ID → estado listo, 200 | 404, 409 |
 | CMS | POST `/posts/{post_id}/back-to-draft` | ID → estado borrador, 200 | 404, 409 |
 | CMS | DELETE `/posts/{post_id}` | ID → respuesta vacía, 204 | 404 |
-| CMS | GET `/landing` | Sin cuerpo → landing, 200 | 404 |
-| CMS | PUT `/landing` | Titular, resumen y secciones → landing, 200 | 422 |
+| CMS | GET `/landing` | Compatibilidad con el primer blog → landing, 200 | 404 |
+| CMS | PUT `/landing` | Titular, resumen y al menos una sección, compatibilidad con el primer blog → landing, 200 | 422 |
 | CMS | POST `/blogs/{blog_id}/build` | ID → build, fecha y URL de vista previa, 200 | 404, 409 sin contenido, 413 tamaño, 502, 504 a 60 s |
 | CMS | GET `/blogs/{blog_id}/metrics` | Fechas opcionales → totales, 200 | 404, 422 rango, 502, 504 a 15 s |
 | Builder | POST `/builds` | Instantánea de landing y entradas → metadatos, 201 | 409 ocupado, 411 longitud, 413 tamaño, 422, 500 Astro |
@@ -91,6 +94,9 @@ Extensiones del CMS.
 | Operación | Propósito |
 |---|---|
 | GET `/blogs` | Descubrir blogs al entrar al panel. |
+| GET, PUT `/blogs/{blog_id}/landing` | Obtener o guardar la presentación y las secciones del blog activo. 404 cuando el blog o la landing consultada no existe. 422 por datos o secciones inválidas. |
+| GET, PUT, DELETE `/blogs/{blog_id}/portrait` | Consultar, reemplazar o quitar la fotografía de perfil. El PUT recibe JPEG, PNG o WebP de hasta 4 MB y el parámetro `alt`. La respuesta de consulta es WebP. |
+| GET `/blogs/{blog_id}/publication` | Obtener la última versión publicada del blog. 404 si todavía no tiene una publicación. |
 | POST `/auth/login`, GET `/auth/session`, POST `/auth/logout` | Crear, recuperar y cerrar sesión. Login devuelve `username` y `csrf_token`. El servidor guarda un hash del token y vence la sesión en ocho horas. |
 | PUT, GET, DELETE `/posts/{post_id}/cover` | Subir binario con parámetro `alt`, descargar WebP o quitar portada. Códigos 200, 204, 404, 413, 415, 422 según operación. |
 | GET `/builds/{build_id}/preview/{page_path}` | Retransmitir el artefacto privado al iframe con scripts bloqueados. |
@@ -121,7 +127,7 @@ Las escrituras editoriales con `PUT` reemplazan los campos indicados. Repetir un
 
 | Prioridad | Vecino | Obligación y aceptación |
 |---|---|---|
-| 1 · Productor | CMS → Builder | Proveer instantánea con slugs válidos, portada y únicamente entradas listas. Construir con blog ID y contenido suficiente. |
+| 1 · Productor | CMS → Builder | Proveer instantánea del blog seleccionado con su nombre, descripción, landing, retrato y únicamente entradas listas y sus portadas. |
 | 1 · Productor | Sitio público → Metrics | Enviar captura desde el origen público autorizado con código anónimo. La vista previa queda fuera de la captura. |
 | 2 · Apoyo | Builder → CMS | Ejecutar Astro con tope de 50 s, responder antes de 60 s, entregar artefacto para vista previa y publicación. |
 | 2 · Apoyo | Metrics → CMS | Resolver GraphQL por blog y rango en el presupuesto de 15 s. Traducir `errors` a una falla de servicio en el CMS. |
